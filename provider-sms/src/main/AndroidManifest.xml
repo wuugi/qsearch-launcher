@@ -1,13 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- SMS 권한의 유일한 선언처다(SMS-04 감사 지점). 앱 매니페스트에는 READ_SMS가 없고,
-         앱(:app)이 이 모듈에 의존하는 순간 매니페스트 병합으로 앱에 들어간다. 이 모듈에는
-         INTERNET 권한도 네트워크 코드도 없고, 환율 모듈(:provider-fx)과 서로 의존하지 않는다 — 문자 내용이
-         네트워크 코드에 닿지 않는다(앱 전체의 INTERNET은 환율용, docs/PRIVACY.md "인터넷: 환율 조회").
-         `./gradlew checkSmsIsolation`이 이 두 사실을 빌드에서 강제한다. -->
-    <uses-permission android:name="android.permission.READ_SMS" />
-
     <!-- 검색창의 이름·번호 연락처 검색(연락처 앱에서 열기만 하고 전화는 걸지 않는다)과 문자 결과의 연락처 이름
          표시에 쓴다. 거부해도 나머지 검색은 그대로 동작한다. 요청은 인라인 '연락처 검색 켜기' 행이나
          '문자 검색 켜기' 행에서 사용자가 고를 때만, 조회 코드는 이 모듈 안에만 있다(ContactsSearcher, SmsSearcher).
@@ -18,6 +11,10 @@
     <queries>
         <intent>
             <action android:name="android.provider.Telephony.SMS_DELIVER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
         </intent>
     </queries>
 

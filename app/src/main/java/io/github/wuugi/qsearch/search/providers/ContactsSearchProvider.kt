@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -50,6 +51,7 @@ class ContactsSearchProvider(
     private val hasContacts: () -> Boolean,
     private val declined: Flow<Boolean>,
     private val scan: suspend (nameScore: (String) -> Double?, phoneDigits: String?, limit: Int) -> List<ContactHit>,
+    private val consent: Flow<Boolean> = flowOf(true),
 ) : SearchProvider {
 
     override val group: ResultGroup = ResultGroup.CONTACTS
@@ -64,8 +66,8 @@ class ContactsSearchProvider(
     override fun search(query: String): Flow<List<SearchResult>> {
         val q = query.trim()
         if (q.isEmpty()) return flowOf(emptyList())
-        return refreshTicks.flatMapLatest {
-            if (hasContacts()) {
+        return combine(refreshTicks, consent.distinctUntilChanged()) { _, allowed -> allowed && hasContacts() }.flatMapLatest { canSearch ->
+            if (canSearch) {
                 searchFlow(q)
             } else if (q.codePointCount(0, q.length) < PROMPT_MIN_CODE_POINTS) {
                 flowOf(emptyList())

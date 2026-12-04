@@ -36,7 +36,7 @@ object BackupContract {
     }
 
     /** 키를 백업에서 뺀 이유. */
-    enum class Why { LEGACY, PERMISSION_STATE, USAGE_HISTORY, CACHE, SAFETY_BREAKER, ONBOARDING_STATE }
+    enum class Why { LEGACY, PERMISSION_STATE, USAGE_HISTORY, CACHE, SAFETY_BREAKER, ONBOARDING_STATE, LOCAL_WIDGET_STATE }
 
     val included: Map<Store, Set<String>> = mapOf(
         Store.FAVORITES to setOf(
@@ -47,14 +47,17 @@ object BackupContract {
             NotesStore.KEY_TODO_ITEMS.name,
         ),
         Store.HOME to setOf(
+            HomeSettingsStore.KEY_UNREAD_BADGE_MODE.name,
             HomeSettingsStore.KEY_SHOW_UNREAD_DOT.name,
             HomeSettingsStore.KEY_UNREAD_DOT_COLOR.name,
             HomeSettingsStore.KEY_HOME_TILE_MATERIAL.name,
             HomeSettingsStore.KEY_DRAWER_COLUMNS.name,
+            HomeSettingsStore.KEY_HOME_COLUMNS.name,
             HomeSettingsStore.KEY_HIDDEN_APP_IDS.name,
             HomeSettingsStore.KEY_ICON_PACK.name,
             HomeSettingsStore.KEY_DOUBLE_TAP_LOCK.name,
             HomeSettingsStore.KEY_WALLPAPER_GESTURE.name,
+            HomeSettingsStore.KEY_HUB_ENABLED.name,
             HomeSettingsStore.KEY_NOTIFICATION_GESTURE.name,
             HomeSettingsStore.KEY_THEME_ID.name,
             HomeSettingsStore.KEY_WIDGET_IDS.name,
@@ -65,6 +68,7 @@ object BackupContract {
             SearchSettingsStore.KEY_ENTRY_META_STATE.name,
             SearchSettingsStore.KEY_DISABLED_SEARCH_IDS.name,
             SearchSettingsStore.KEY_SEARCH_BAR_AT_BOTTOM.name,
+            SearchSettingsStore.KEY_SEARCH_LAYOUT.name,
             SearchSettingsStore.KEY_EMPTY_BACKSPACE_HINT.name,
             SearchSettingsStore.KEY_FX_BASE_CURRENCY.name,
             SearchSettingsStore.KEY_FX_ENABLED.name,
@@ -84,11 +88,16 @@ object BackupContract {
         Store.NOTES to emptyMap(),
         Store.HOME to mapOf(
             HomeSettingsStore.KEY_NOTIFICATION_PROMPT_TAPPED.name to Why.PERMISSION_STATE,
+            HomeSettingsStore.KEY_HUB_ALERT_CONSENT.name to Why.PERMISSION_STATE,
             HomeSettingsStore.KEY_ONBOARDING_SEEN.name to Why.ONBOARDING_STATE,
+            HomeSettingsStore.KEY_CLOCK_24_HOUR.name to Why.LOCAL_WIDGET_STATE,
+            HomeSettingsStore.KEY_CLOCK_TRANSPARENCY.name to Why.LOCAL_WIDGET_STATE,
         ),
         Store.SEARCH to mapOf(
             SearchSettingsStore.KEY_SMS_PROMPT_DECLINED.name to Why.PERMISSION_STATE,
             SearchSettingsStore.KEY_CONTACTS_PROMPT_DECLINED.name to Why.PERMISSION_STATE,
+            SearchSettingsStore.KEY_CONTACTS_SEARCH_CONSENT.name to Why.PERMISSION_STATE,
+            SearchSettingsStore.KEY_REPLY_DISCLOSURE_ACCEPTED.name to Why.PERMISSION_STATE,
         ),
         Store.USAGE to mapOf(
             UsageStore.KEY_USAGE.name to Why.USAGE_HISTORY,

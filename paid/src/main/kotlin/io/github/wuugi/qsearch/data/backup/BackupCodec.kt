@@ -9,6 +9,8 @@ import io.github.wuugi.qsearch.data.notes.NotesStore
 import io.github.wuugi.qsearch.data.settings.HomeSettingsStore
 import io.github.wuugi.qsearch.data.settings.HomeTileMaterial
 import io.github.wuugi.qsearch.data.settings.SearchSettingsStore
+import io.github.wuugi.qsearch.data.settings.SearchLayoutMode
+import io.github.wuugi.qsearch.data.settings.UnreadBadgeMode
 import io.github.wuugi.qsearch.data.settings.UnreadDotColor
 import io.github.wuugi.qsearch.data.valueOrNull
 import io.github.wuugi.qsearch.search.KeyCombo
@@ -210,7 +212,8 @@ internal object BackupCodec {
             for (i in 0 until array.length()) {
                 val entry = array.opt(i) as? JSONObject
                 val id = (entry?.opt("id") as? String)?.takeIf { it.isNotEmpty() }
-                val slot = (entry?.opt("slot") as? Int)?.takeIf { it in 0 until FavoritesGrid.MAX_CELLS }
+                // 현재 열 수와 무관하게 만들 수 있는 모든 슬롯(0..11)을 받는다 -- 3열 기기에서 내보낸 파일의 숨은 슬롯도, 6열 기기의 파일도 그대로 돌아온다.
+                val slot = (entry?.opt("slot") as? Int)?.takeIf { it in 0 until FavoritesGrid.MAX_SLOTS }
                 if (id == null || slot == null || id in seenIds || slot in seenSlots) {
                     unusable++
                     continue
@@ -227,19 +230,47 @@ internal object BackupCodec {
         }
 
         fun home(g: JSONObject) {
-            scalar(g, HomeSettingsStore.KEY_SHOW_UNREAD_DOT, homeEdits) { it as? Boolean }
+            unreadBadge(g)
             scalar(g, HomeSettingsStore.KEY_UNREAD_DOT_COLOR, homeEdits) { v -> (v as? String)?.takeIf { s -> UnreadDotColor.entries.any { it.name == s } } }
             scalar(g, HomeSettingsStore.KEY_HOME_TILE_MATERIAL, homeEdits) { v -> (v as? String)?.takeIf { s -> HomeTileMaterial.entries.any { it.name == s } } }
             scalar(g, HomeSettingsStore.KEY_DRAWER_COLUMNS, homeEdits) { v ->
                 (v as? Int)?.takeIf { it in AppDrawerGrid.MIN_COLUMNS..AppDrawerGrid.MAX_COLUMNS }
             }
+            // 홈 열 수 -- 파일에 키가 없으면(이전 버전의 파일) 현재 값을 둔다. 3..6 밖의 값은 쓰지 않고 센다.
+            scalar(g, HomeSettingsStore.KEY_HOME_COLUMNS, homeEdits) { v ->
+                (v as? Int)?.takeIf { it in FavoritesGrid.MIN_COLUMNS..FavoritesGrid.MAX_COLUMNS }
+            }
             idList(g, HomeSettingsStore.KEY_HIDDEN_APP_IDS, homeEdits)
             scalar(g, HomeSettingsStore.KEY_ICON_PACK, homeEdits) { v -> (v as? String)?.takeIf { ICON_PACK_SHAPE.matches(it) && it in env.iconPackIds } }
             scalar(g, HomeSettingsStore.KEY_DOUBLE_TAP_LOCK, homeEdits) { it as? Boolean }
             scalar(g, HomeSettingsStore.KEY_WALLPAPER_GESTURE, homeEdits) { it as? Boolean }
+            scalar(g, HomeSettingsStore.KEY_HUB_ENABLED, homeEdits) { it as? Boolean }
             scalar(g, HomeSettingsStore.KEY_NOTIFICATION_GESTURE, homeEdits) { it as? Boolean }
             scalar(g, HomeSettingsStore.KEY_THEME_ID, homeEdits) { v -> (v as? String)?.takeIf { it in env.themeIds } }
             widgets(g)
+        }
+
+        /**
+         * 알림 배지 모드(HOME-11)는 키가 둘이다 -- 새 `unread_badge_mode` 와 옛 Boolean `show_unread_dot`. 쓸 수 있는 새 값이 먼저이고,
+         * 없으면 옛 Boolean(true=점, false=끔)을 적용한다 -- 현재 기기에 다른 모드가 저장돼 있어도 옛 파일의 값이 이긴다.
+         * 적용할 때는 모드와 호환 Boolean 을 같은 편집에서 맞춘다. 쓸 수 있는 값이 하나도 없으면 현재 값을 둔다(틀린 값은 센다).
+         * 둘 중 하나가 JSON null("설정한 적 없음")이고 적용할 값이 없으면 둘 다 지워 기본(점)으로 돌아간다(D-11).
+         * 파일에는 모드 이름만 있다 -- 알림 수나 알림 자체는 어디에도 없다.
+         */
+        private fun unreadBadge(g: JSONObject) {
+            val modeKey = HomeSettingsStore.KEY_UNREAD_BADGE_MODE
+            val legacyKey = HomeSettingsStore.KEY_SHOW_UNREAD_DOT
+            val rawMode = g.opt(modeKey.name)
+            val rawLegacy = g.opt(legacyKey.name)
+            val mode = (rawMode as? String)?.let { s -> UnreadBadgeMode.entries.firstOrNull { it.name == s } }
+            val legacy = rawLegacy as? Boolean
+            if (rawMode != null && rawMode !== JSONObject.NULL && mode == null) unusable++
+            if (rawLegacy != null && rawLegacy !== JSONObject.NULL && legacy == null) unusable++
+            val applied = mode ?: legacy?.let { if (it) UnreadBadgeMode.DOT else UnreadBadgeMode.OFF }
+            when {
+                applied != null -> homeEdits += { it[modeKey] = applied.name; it[legacyKey] = applied != UnreadBadgeMode.OFF }
+                rawMode === JSONObject.NULL || rawLegacy === JSONObject.NULL -> homeEdits += { it.remove(modeKey); it.remove(legacyKey) }
+            }
         }
 
         /** 위젯은 저장소 편집이 아니라 [RestorePlan.widgets] 로 간다 -- 새 번호를 받아야 쓸 수 있다. */
@@ -285,6 +316,9 @@ internal object BackupCodec {
             entryCombo(g)
             idList(g, SearchSettingsStore.KEY_DISABLED_SEARCH_IDS, searchEdits, env.searchIds)
             scalar(g, SearchSettingsStore.KEY_SEARCH_BAR_AT_BOTTOM, searchEdits) { it as? Boolean }
+            scalar(g, SearchSettingsStore.KEY_SEARCH_LAYOUT, searchEdits) {
+                SearchLayoutMode.fromPreference(it as? String)?.preferenceValue
+            }
             scalar(g, SearchSettingsStore.KEY_EMPTY_BACKSPACE_HINT, searchEdits) { it as? Boolean }
             scalar(g, SearchSettingsStore.KEY_FX_BASE_CURRENCY, searchEdits) { v -> (v as? String)?.takeIf { it in env.currencyCodes } }
             scalar(g, SearchSettingsStore.KEY_FX_ENABLED, searchEdits) { it as? Boolean }
@@ -420,22 +454,26 @@ internal object BackupCodec {
             put(
                 FavoritesStore.KEY_FAVORITE_CELLS.name,
                 JSONArray().apply {
-                    // 범위 밖 슬롯은 디스크에만 보존되는 점유자(D-08)다. 내보내면 가져올 때 "쓸 수 없는 값"으로 세어진다.
-                    cells.entries.filter { it.value in 0 until FavoritesGrid.MAX_CELLS }.sortedBy { it.value }.forEach { (id, slot) ->
+                    // 0..11 밖의 슬롯은 어떤 열 수로도 만들 수 없는 값(손편집·손상)이라 디스크에만 남는다. 내보내면 가져올 때
+                    // "쓸 수 없는 값"으로 세어진다. 3열로 가려진 슬롯도 이 범위 안이므로 함께 내보낸다.
+                    cells.entries.filter { it.value in 0 until FavoritesGrid.MAX_SLOTS }.sortedBy { it.value }.forEach { (id, slot) ->
                         put(JSONObject().put("id", id).put("slot", slot))
                     }
                 },
             )
         })
         put(BackupContract.Store.HOME.file, JSONObject().apply {
+            scalar(home, HomeSettingsStore.KEY_UNREAD_BADGE_MODE)
             scalar(home, HomeSettingsStore.KEY_SHOW_UNREAD_DOT)
             scalar(home, HomeSettingsStore.KEY_UNREAD_DOT_COLOR)
             scalar(home, HomeSettingsStore.KEY_HOME_TILE_MATERIAL)
             scalar(home, HomeSettingsStore.KEY_DRAWER_COLUMNS)
+            scalar(home, HomeSettingsStore.KEY_HOME_COLUMNS)
             idList(home, HomeSettingsStore.KEY_HIDDEN_APP_IDS)
             scalar(home, HomeSettingsStore.KEY_ICON_PACK)
             scalar(home, HomeSettingsStore.KEY_DOUBLE_TAP_LOCK)
             scalar(home, HomeSettingsStore.KEY_WALLPAPER_GESTURE)
+            scalar(home, HomeSettingsStore.KEY_HUB_ENABLED)
             scalar(home, HomeSettingsStore.KEY_NOTIFICATION_GESTURE)
             scalar(home, HomeSettingsStore.KEY_THEME_ID)
             widgets(home, widgetProvider)
@@ -445,6 +483,7 @@ internal object BackupCodec {
             scalar(search, SearchSettingsStore.KEY_ENTRY_META_STATE)
             idList(search, SearchSettingsStore.KEY_DISABLED_SEARCH_IDS)
             scalar(search, SearchSettingsStore.KEY_SEARCH_BAR_AT_BOTTOM)
+            scalar(search, SearchSettingsStore.KEY_SEARCH_LAYOUT)
             scalar(search, SearchSettingsStore.KEY_EMPTY_BACKSPACE_HINT)
             scalar(search, SearchSettingsStore.KEY_FX_BASE_CURRENCY)
             scalar(search, SearchSettingsStore.KEY_FX_ENABLED)

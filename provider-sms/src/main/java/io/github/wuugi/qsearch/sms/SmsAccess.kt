@@ -58,6 +58,17 @@ object SmsAccess {
     fun defaultSmsPackage(context: Context): String? =
         runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
 
+    /** SMS 앱은 문자 알림과 채팅 알림을 같은 패키지로 보낼 수 있어 Play 답장에서는 패키지 단위로 제외한다. */
+    @Suppress("DEPRECATION")
+    fun smsHandlerPackages(context: Context): Set<String> = buildSet {
+        defaultSmsPackage(context)?.let(::add)
+        val pm = context.packageManager
+        val send = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
+        pm.queryIntentActivities(send, 0).mapNotNullTo(this) { it.activityInfo?.packageName }
+        val deliver = Intent(Telephony.Sms.Intents.SMS_DELIVER_ACTION)
+        pm.queryBroadcastReceivers(deliver, 0).mapNotNullTo(this) { it.activityInfo?.packageName }
+    }
+
     /**
      * [address]의 기존 대화를 기본 문자 앱에서 연다. 다이얼할 수 있는 주소([isDialable])가 아니면 인텐트를 만들지 않고 false.
      * 본문 초안 extra를 붙이지 않는다(대화가 아니라 새 초안이 열린다) — 고르는 것은 열기뿐이고

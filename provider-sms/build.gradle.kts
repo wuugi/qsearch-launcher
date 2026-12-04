@@ -10,6 +10,12 @@ android {
     namespace = "io.github.wuugi.qsearch.sms"
     compileSdk = 36
 
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") { dimension = "store" }
+        create("play") { dimension = "store" }
+    }
+
     defaultConfig {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
